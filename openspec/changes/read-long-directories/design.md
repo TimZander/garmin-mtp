@@ -25,7 +25,7 @@ size to end the walk (ADR 0014 still holds: it only sizes reads).
   spend the budget as before. Unspent allowance is lost, so an own entry declaring 1 MiB over a
   short directory can't steer 1 MiB of reads at an MPS or TYP pointer. A map without an own entry,
   or with one declaring too much, is read exactly as before.
-- **1 MiB limit on the declared directory** (2,048 entries, about 150 tiles of 13 entries). A
+- **1 MiB limit on the declared directory** (2,048 entries after the own entry, about 150 tiles of 13 entries). A
   declared directory past it adds nothing rather than being cut to it: a size that large is either
   corrupt or a map too large for this to help, and reading 1 MiB of it would only cost time. The
   worst case per file is 1 MiB + 64 KiB.
@@ -49,6 +49,10 @@ size to end the walk (ADR 0014 still holds: it only sizes reads).
   of at most 1 MiB; it now names a map without one, and its test moves onto one.
 - A joined map of more than about 150 tiles is still classed protected. Accepted for now; the limit
   is one constant.
+
+- When the budget runs out after an allowance was used, the reason still says "no family ID within
+  the first 64 KB read", though more was read. Accepted: the 64 KB is the budget that ran out, and
+  the reason's wording is pinned by existing scenarios.
 
 ## Open Questions
 

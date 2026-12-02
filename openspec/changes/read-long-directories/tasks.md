@@ -1,6 +1,6 @@
 ## 1. Tests first
 
-- [ ] 1.1 Tests in `test/imgHeader.test.ts` for the new and changed scenarios, citing the requirement: a joined map whose directory runs past 64 KiB with the marker in its MPS is read whole and marked; a directory cut short, a corrupt entry and an oversized declared size stay protected within 64 KiB; unspent allowance isn't used for the MPS; no directory read over 64 KiB; the family id alone reads past 64 KiB too; "Budget runs out in the directory" moved onto a map without an own entry
+- [ ] 1.1 Tests in `test/imgHeader.test.ts` for the new and changed scenarios, citing the requirement: a joined map whose directory runs past 64 KiB with the marker in its MPS is read whole and marked; a directory cut short, a corrupt entry and an oversized declared size stay protected within 64 KiB; unspent allowance isn't used for the MPS; no directory read over 64 KiB; the family id alone reads past 64 KiB too; "Budget runs out in the directory" moved onto a map without an own entry; "Large directory with its own entry" rewritten (its fixture gives the last entry's offset and goes on past the directory)
 - [ ] 1.2 See them fail against the current walk
 
 ## 2. Code
@@ -13,4 +13,4 @@
 
 - [ ] 3.1 Spec review
 - [ ] 3.2 Conformance review
-- [ ] 3.3 ADRs: the directory allowance; how the change was run
+- [ ] 3.3 ADRs: the directory allowance (extends ADR 0014, which still holds: the own entry only sizes reads; not superseded); how the change was run

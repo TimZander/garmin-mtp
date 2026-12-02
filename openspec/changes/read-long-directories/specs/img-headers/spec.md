@@ -23,7 +23,7 @@ spend the budget. A declared directory over 1 MiB SHALL get no allowance.
 - **THEN** at most 64 KiB is read, the directory is incomplete and the map is protected
 
 #### Scenario: Allowance left over
-- **WHEN** a map's own entry declares 1 MiB of directory but its third entry doesn't start with 1, and its MPS is 100 KiB long
+- **WHEN** a map's own entry declares 1 MiB of directory, its second entry is a 100 KiB `MAKEGMAP` MPS and its third entry doesn't start with 1
 - **THEN** the MPS isn't read with the unspent allowance: the area names are empty
 
 ### Requirement: No directory read asks for more than 64 KiB
@@ -39,7 +39,7 @@ whatever the budget and allowance.
 ### Requirement: Headers are read within a budget
 Header reading SHALL go through a caller's read-at function only, and SHALL read at most a budget
 of bytes in total from a file, 64 KiB by default, wherever in the file they lie, plus a long
-directory's allowance. A read that would pass the budget SHALL not be made.
+directory's allowance. A read from the budget that would pass it SHALL not be made.
 
 #### Scenario: Huge directory
 - **WHEN** a file's directory has 200 entries, the first with a name, and none is a TYP or MPS subfile
@@ -80,7 +80,7 @@ entry per read. The results SHALL be those of reading one entry per read wheneve
 - **THEN** at most 5 reads are made, and the family id, area names, MPS name, GMP and directory completeness are as before
 
 #### Scenario: Large directory with its own entry
-- **WHEN** a map's own entry says its directory holds 200 entries and none is a TYP or MPS subfile
+- **WHEN** a map's own entry gives the offset of the last of its 200 directory entries, none is a TYP or MPS subfile, and the file goes on past the directory
 - **THEN** at most 4 reads are made, none over 64 KiB, the directory is complete, and the family id is unknown, saying there is no TYP or MPS subfile
 
 #### Scenario: No own entry

@@ -8,8 +8,8 @@ and an app can't recognise or delete its own map. Seen on a watch with a 13-tile
 
 ## What Changes
 
-- When the IMG's own directory entry declares where the directory ends, and that directory is at
-  most 1 MiB, its bytes are read from a separate allowance, so a long directory is read whole and
+- When the IMG's own directory entry declares where the directory ends, and the entries after
+  it, up to one past that end, take at most 1 MiB, its bytes are read from a separate allowance, so a long directory is read whole and
   the other reads (header, TYP header, MPS) keep the caller's budget. Unspent allowance is lost.
 - A declared directory over 1 MiB adds nothing: such a file is read within the budget as now, so a
   corrupt or hostile size can't make the read huge.
