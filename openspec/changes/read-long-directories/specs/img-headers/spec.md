@@ -80,7 +80,7 @@ entry per read. The results SHALL be those of reading one entry per read wheneve
 - **THEN** at most 5 reads are made, and the family id, area names, MPS name, GMP and directory completeness are as before
 
 #### Scenario: Large directory with its own entry
-- **WHEN** a map's own entry gives the offset of the last of its 200 directory entries, none is a TYP or MPS subfile, and the file goes on past the directory
+- **WHEN** a map's own entry gives the offset where its 200 directory entries end, none is a TYP or MPS subfile, and the file goes on past the directory
 - **THEN** at most 4 reads are made, none over 64 KiB, the directory is complete, and the family id is unknown, saying there is no TYP or MPS subfile
 
 #### Scenario: No own entry

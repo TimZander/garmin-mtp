@@ -91,14 +91,16 @@ export function buildImg(
   return img
 }
 
-// A readAt over bytes that records how much was read, and in how many reads.
+// A readAt over bytes that records how much was read, in how many reads, and the longest read.
 export function reader(bytes: Uint8Array) {
   let total = 0
   let count = 0
+  let longest = 0
   const readAt = async (offset: number, length: number) => {
     total += length
     count += 1
+    longest = Math.max(longest, length)
     return bytes.slice(offset, offset + length)
   }
-  return { readAt, read: () => total, reads: () => count }
+  return { readAt, read: () => total, reads: () => count, longest: () => longest }
 }
