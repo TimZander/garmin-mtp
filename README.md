@@ -35,7 +35,7 @@ try {
   const conn = await connectWatch(device, log, {})
   console.log(conn.model, conn.freeBytes, conn.imgFiles.map((f) => f.name))
 
-  // Header reads only: at most 64 KiB per file.
+  // Header reads only: at most 64 KiB per file, plus up to 1 MiB for a long map directory.
   for (const file of conn.imgFiles) {
     const info = await readMapInfo(conn, file)
     console.log(file.name, info.description, mapOrigin(info, file, conn.files))

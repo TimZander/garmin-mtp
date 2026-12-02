@@ -366,14 +366,15 @@ export async function closeWatch(conn: WatchConnection): Promise<void> {
   await conn.transport.close()
 }
 
-// The family ID of a map file on the watch, from its headers only (GetPartialObject, at most
-// imgHeader's 64 KB budget). Never throws: anything unreadable is { unknown }.
+// The family ID of a map file on the watch, from its headers only (GetPartialObject, within
+// imgHeader's 64 KB budget plus a long directory's allowance). Never throws: anything unreadable is
+// { unknown }.
 export function readFamilyId(conn: WatchConnection, file: WatchFile): Promise<FamilyIdResult> {
   return readImgFamilyId((offset, length) => conn.session.getPartialObject(file.handle, offset, length))
 }
 
-// A map file's header info on the watch (GetPartialObject, within imgHeader's 64 KB budget).
-// Never throws.
+// A map file's header info on the watch (GetPartialObject, within imgHeader's 64 KB budget plus a
+// long directory's allowance). Never throws.
 export function readMapInfo(conn: WatchConnection, file: WatchFile): Promise<ImgInfo> {
   return readImgInfo((offset, length) => conn.session.getPartialObject(file.handle, offset, length))
 }
