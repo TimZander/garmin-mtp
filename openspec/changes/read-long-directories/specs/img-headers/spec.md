@@ -7,7 +7,7 @@ that size, apart from the budget: no other read SHALL use the allowance, and tho
 spend the budget. A declared directory over 1 MiB SHALL get no allowance.
 
 #### Scenario: Joined map with many tiles
-- **WHEN** a map's own entry declares a directory of 180 entries (over 64 KiB) whose last two subfiles are a TYP with family id 7 and a `MAKEGMAP` MPS with every map record's area name `example.test`
+- **WHEN** a map's own entry declares a directory of 180 subfile entries (over 64 KiB) whose last two subfiles are a TYP with family id 7 and a `MAKEGMAP` MPS with every map record's area name `example.test`
 - **THEN** the directory is complete, the family id is 7 from TYP both for the header info and for the family id alone, its origin asked with marker `example.test` is marked, and at most 64 KiB plus the declared directory is read
 
 #### Scenario: Directory cut short
@@ -16,7 +16,11 @@ spend the budget. A declared directory over 1 MiB SHALL get no allowance.
 
 #### Scenario: Corrupt entry
 - **WHEN** an entry halfway through the same map's directory doesn't start with 1
-- **THEN** the walk ends there, the MPS isn't `MAKEGMAP` and the map is protected
+- **THEN** the walk ends there: the TYP and MPS after it aren't seen, the family id is unknown, the MPS isn't `MAKEGMAP` and the map is protected
+
+#### Scenario: Directory of exactly 1 MiB
+- **WHEN** the same map's own entry declares exactly 1 MiB after itself
+- **THEN** it gets the allowance: the directory is complete and the map is marked
 
 #### Scenario: Oversized declared directory
 - **WHEN** the same map's own entry declares a size of 4 GiB less 512 bytes
@@ -31,7 +35,7 @@ Header reading SHALL ask the read-at function for at most 64 KiB in one read of 
 whatever the budget and allowance.
 
 #### Scenario: Long directory
-- **WHEN** a map's own entry declares a directory of 180 entries
+- **WHEN** a map's own entry declares a directory of 180 subfile entries
 - **THEN** no directory read asks for more than 64 KiB
 
 ## MODIFIED Requirements
@@ -73,7 +77,8 @@ When a map's first directory entry is the IMG's own (all 11 name bytes spaces; u
 past the directory start, a multiple of 512), header reading SHALL ask for everything from the
 second entry to one entry past that size in reads of 64 KiB, cut to whole entries the budget or
 allowance allows, keeping budget for a TYP header until one is read. Otherwise it SHALL read one
-entry per read. The results SHALL be those of reading one entry per read whenever the size is right.
+entry per read. The results SHALL be those of reading one entry per read, with the same budget and
+allowance, whenever the size is right.
 
 #### Scenario: mkgmap map
 - **WHEN** an mkgmap map with 7 directory entries, the first its own, is read for its header info
