@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "pins": {
+    "img-headers": {
+      "A long directory is read whole": null,
+      "No read asks for more than 64 KiB": null,
+      "Headers are read within a budget": "1321e208671c7727c107078c267ba36feded390b9eec5b5afc16cf26e381ad83",
+      "The directory is read in few reads": "2e985d74726a22742b42d0c938b4648b4e7b8bcf0201dc27546adb7d56303bbd"
+    }
+  }
+}
