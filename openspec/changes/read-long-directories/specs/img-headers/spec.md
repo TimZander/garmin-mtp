@@ -74,11 +74,10 @@ A TYP family found before the budget runs out SHALL be kept.
 
 ### Requirement: The directory is read in few reads
 When a map's first directory entry is the IMG's own (all 11 name bytes spaces; u32 size at `0x0C`
-past the directory start, a multiple of 512), header reading SHALL ask for everything from the
-second entry to one entry past that size in reads of 64 KiB, cut to whole entries the budget or
-allowance allows, keeping budget for a TYP header until one is read. Otherwise it SHALL read one
-entry per read. The results SHALL be those of reading one entry per read, with the same budget and
-allowance, whenever the size is right.
+past the directory start, a multiple of 512), header reading SHALL read from the second entry to
+one entry past that size in reads of 64 KiB, cut to whole entries the budget or allowance allows,
+keeping budget for a TYP header. Otherwise it SHALL read one entry per read. Results SHALL equal
+reading one entry per read, with the same budget and allowance, when the size is right.
 
 #### Scenario: mkgmap map
 - **WHEN** an mkgmap map with 7 directory entries, the first its own, is read for its header info
