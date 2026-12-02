@@ -1,6 +1,6 @@
 ## 1. Tests first
 
-- [ ] 1.1 Tests in `test/imgHeader.test.ts` for the new and changed scenarios, citing the requirement: a joined map whose directory runs past 64 KiB with the marker in its MPS is read whole and marked; a directory cut short, a corrupt entry and an oversized declared size stay protected within 64 KiB; no read over 64 KiB
+- [ ] 1.1 Tests in `test/imgHeader.test.ts` for the new and changed scenarios, citing the requirement: a joined map whose directory runs past 64 KiB with the marker in its MPS is read whole and marked; a directory cut short, a corrupt entry and an oversized declared size stay protected within 64 KiB; unspent allowance isn't used for the MPS; no directory read over 64 KiB; the family id alone reads past 64 KiB too; "Budget runs out in the directory" moved onto a map without an own entry
 - [ ] 1.2 See them fail against the current walk
 
 ## 2. Code

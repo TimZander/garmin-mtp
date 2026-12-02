@@ -1,14 +1,14 @@
 ## ADDED Requirements
 
 ### Requirement: A long directory is read whole
-When a map's first directory entry is the IMG's own and the bytes from the directory start to one
-entry past its size are at most 1 MiB, header reading SHALL read those bytes in addition to the
-budget, so a directory longer than the budget is read whole and the other header reads keep the
-budget. A declared directory over 1 MiB SHALL add nothing to the budget.
+When a map's first directory entry is the IMG's own and the bytes from its second entry to one
+entry past its size are at most 1 MiB, header reading SHALL read those bytes from an allowance of
+that size, apart from the budget: no other read SHALL use the allowance, and those bytes SHALL not
+spend the budget. A declared directory over 1 MiB SHALL get no allowance.
 
 #### Scenario: Joined map with many tiles
-- **WHEN** a map's own entry declares a directory of 180 entries (over 64 KiB) whose last subfile is a `MAKEGMAP` MPS with every map record's area name `example.test`
-- **THEN** the directory is complete, the MPS is `MAKEGMAP`, its origin asked with marker `example.test` is marked, and at most 64 KiB plus the declared directory is read
+- **WHEN** a map's own entry declares a directory of 180 entries (over 64 KiB) whose last two subfiles are a TYP with family id 7 and a `MAKEGMAP` MPS with every map record's area name `example.test`
+- **THEN** the directory is complete, the family id is 7 from TYP both for the header info and for the family id alone, its origin asked with marker `example.test` is marked, and at most 64 KiB plus the declared directory is read
 
 #### Scenario: Directory cut short
 - **WHEN** the same map's file ends halfway through its directory
@@ -20,14 +20,19 @@ budget. A declared directory over 1 MiB SHALL add nothing to the budget.
 
 #### Scenario: Oversized declared directory
 - **WHEN** the same map's own entry declares a size of 4 GiB less 512 bytes
-- **THEN** at most 64 KiB is read, the directory is incomplete and the family id is unknown with a reason naming the 64 KB limit
+- **THEN** at most 64 KiB is read, the directory is incomplete and the map is protected
 
-### Requirement: No read asks for more than 64 KiB
-Header reading SHALL ask the read-at function for at most 64 KiB in one read, whatever the budget.
+#### Scenario: Allowance left over
+- **WHEN** a map's own entry declares 1 MiB of directory but its third entry doesn't start with 1, and its MPS is 100 KiB long
+- **THEN** the MPS isn't read with the unspent allowance: the area names are empty
+
+### Requirement: No directory read asks for more than 64 KiB
+Header reading SHALL ask the read-at function for at most 64 KiB in one read of the directory,
+whatever the budget and allowance.
 
 #### Scenario: Long directory
 - **WHEN** a map's own entry declares a directory of 180 entries
-- **THEN** no read asks for more than 64 KiB
+- **THEN** no directory read asks for more than 64 KiB
 
 ## MODIFIED Requirements
 
@@ -40,12 +45,35 @@ directory's allowance. A read that would pass the budget SHALL not be made.
 - **WHEN** a file's directory has 200 entries, the first with a name, and none is a TYP or MPS subfile
 - **THEN** at most 64 KiB is read, the family id is unknown with a reason naming the 64 KB limit, and the directory is incomplete
 
+### Requirement: The family id comes from TYP, then MPS
+The family id SHALL be the u16 at `0x2F` of a TYP subfile whose header says `GARMIN TYP`, else the
+family id (the u16 after the product id) of the first map (`L`) or family (`F`) record of the first
+MPS subfile, read within its first `0x200` bytes for the family id alone, else unknown with a
+reason. Reading the family id alone SHALL try each TYP in turn; the header info only the first.
+A TYP family found before the budget runs out SHALL be kept.
+
+#### Scenario: mkgmap map
+- **WHEN** an mkgmap map built with family id 4242 is read
+- **THEN** its family id is 4242, from TYP
+
+#### Scenario: No TYP subfile
+- **WHEN** the same map's TYP directory entry gets another extension
+- **THEN** its family id is 4242, from MPS
+
+#### Scenario: First TYP isn't a Garmin TYP
+- **WHEN** a map's first TYP subfile's header doesn't say `GARMIN TYP` and a second TYP's does, with family id 7
+- **THEN** reading the family id alone gives 7, from TYP; the header info gives the MPS family id
+
+#### Scenario: Budget runs out in the directory
+- **WHEN** a map whose first directory entry has a name gets a budget just enough to reach the TYP subfile but not the end of the directory
+- **THEN** the family id is still the TYP's
+
 ### Requirement: The directory is read in few reads
 When a map's first directory entry is the IMG's own (all 11 name bytes spaces; u32 size at `0x0C`
 past the directory start, a multiple of 512), header reading SHALL ask for everything from the
-second entry to one entry past that size in reads of 64 KiB, cut to whole entries the budget allows
-while keeping room for a TYP header until one is read. Otherwise it SHALL read one entry per read.
-The results SHALL be those of reading one entry per read whenever the own entry's size is right.
+second entry to one entry past that size in reads of 64 KiB, cut to whole entries the budget or
+allowance allows, keeping budget for a TYP header until one is read. Otherwise it SHALL read one
+entry per read. The results SHALL be those of reading one entry per read whenever the size is right.
 
 #### Scenario: mkgmap map
 - **WHEN** an mkgmap map with 7 directory entries, the first its own, is read for its header info
