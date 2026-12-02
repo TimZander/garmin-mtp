@@ -2,6 +2,7 @@
 // map was made, the marker). The fixtures are real maps built with mkgmap.
 import { describe, it, expect } from 'vitest'
 import {
+  DIRECTORY_READ_LIMIT,
   HEADER_READ_BUDGET,
   carriesMarker,
   mapOrigin,
@@ -379,12 +380,23 @@ describe('long directories', () => {
     expect(mapOrigin(info, file, [file], MARKER)).toBe('protected')
   })
 
-  it('a corrupt entry halfway through ends the walk: no MAKEGMAP, protected', async () => {
+  it('a corrupt entry halfway through ends the walk: no TYP or MPS seen, protected', async () => {
     const img = joinedMap()
     img[DIR + 90 * ENTRY] = 0
     const info = await readImgInfo(reader(img).readAt)
+    expect(info.family).toEqual({ unknown: 'no TYP or MPS subfile with a family ID' })
     expect(info.mkgmapMps).toBe(false)
     expect(mapOrigin(info, file, [file], MARKER)).toBe('protected')
+    expect(await readImgFamilyId(reader(img).readAt)).toEqual({ unknown: 'no TYP or MPS subfile with a family ID' })
+  })
+
+  it('a directory of exactly 1 MiB after its own entry gets the allowance', async () => {
+    expect(DIRECTORY_READ_LIMIT).toBe(1024 * 1024)
+    const img = joinedMap(DIR + DIRECTORY_READ_LIMIT)
+    expect(declared(img)).toBe(DIRECTORY_READ_LIMIT)
+    const info = await readImgInfo(reader(img).readAt)
+    expect(info.directoryComplete).toBe(true)
+    expect(mapOrigin(info, file, [file], MARKER)).toBe('marked')
   })
 
   it('an oversized declared directory gets no allowance: at most 64 KB, incomplete, protected', async () => {
@@ -400,7 +412,7 @@ describe('long directories', () => {
 
   it('a directory just over 1 MiB gets no allowance either', async () => {
     // 1 MiB after the own entry is the limit; one entry more is over it.
-    const r = reader(joinedMap(DIR + 1024 * 1024 + ENTRY))
+    const r = reader(joinedMap(DIR + DIRECTORY_READ_LIMIT + ENTRY))
     expect((await readImgInfo(r.readAt)).directoryComplete).toBe(false)
     expect(r.read()).toBeLessThanOrEqual(HEADER_READ_BUDGET)
   })
@@ -409,8 +421,8 @@ describe('long directories', () => {
     // The own entry declares 1 MiB; the walk ends at the third entry, after a 100 KiB MPS.
     const mps = new Uint8Array(100 * 1024)
     mps.set(mapRecord(7, MARKER))
-    const img = buildImg([{ name: 'MAKEGMAP', ext: 'MPS', body: mps }], 'Synthetic', { ownEntry: true, ownSize: DIR + 1024 * 1024 })
-    const big = new Uint8Array(DIR + 1024 * 1024 + 2 * ENTRY)
+    const img = buildImg([{ name: 'MAKEGMAP', ext: 'MPS', body: mps }], 'Synthetic', { ownEntry: true, ownSize: DIR + DIRECTORY_READ_LIMIT })
+    const big = new Uint8Array(DIR + DIRECTORY_READ_LIMIT + 2 * ENTRY)
     big.set(img)
     const info = await readImgInfo(reader(big).readAt)
     expect(info.directoryComplete).toBe(true)

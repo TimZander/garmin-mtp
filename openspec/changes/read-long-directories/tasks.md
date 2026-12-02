@@ -11,6 +11,6 @@
 
 ## 3. Review and records
 
-- [ ] 3.1 Spec review
-- [ ] 3.2 Conformance review
-- [ ] 3.3 ADRs: the directory allowance (extends ADR 0014, which still holds: the own entry only sizes reads; not superseded); how the change was run
+- [x] 3.1 Spec review (2 rounds: 1 blocker in round 1, none in round 2)
+- [x] 3.2 Conformance review (conforms, 5 gaps fixed through the spec, then the tests)
+- [x] 3.3 ADRs: the directory allowance (extends ADR 0014, which still holds: the own entry only sizes reads; not superseded); how the change was run
