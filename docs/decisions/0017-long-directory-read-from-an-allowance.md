@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-02
-decision-makers: Claude; the owner approves with the PR
+decision-makers: Claude; accepted by the owner (merged the change and released it as 0.2.0)
 ---
 # A long map directory is read whole, from a 1 MiB allowance apart from the budget
 
@@ -9,9 +9,11 @@ decision-makers: Claude; the owner approves with the PR
 
 Header reading spent one 64 KiB budget on everything, the directory included. A map joined from
 many tiles (mkgmap's `gmapsupp`) has about 13 directory entries per tile, so from about 10 tiles its
-directory outruns 64 KiB. mkgmap writes the `MAKEGMAP` MPS entry last, so it was never seen: the
-directory was incomplete and the map protected, and an app couldn't recognise or delete its own
-map. Seen on a watch with a 13-tile, 66 MB joined map. The file is untrusted: how far may a read go?
+directory outruns 64 KiB. A map counts as made with mkgmap only when its whole directory was read,
+so such a map was protected, and its map records (the marker) were never read: an app couldn't
+recognise or delete its own map. (Corrected 2026-12-04: this record first said mkgmap writes the
+`MAKEGMAP` MPS entry last. A two-tile join with mkgmap puts it first, after the IMG's own entry; the
+bug holds either way.) Seen on a watch with a 13-tile, 66 MB joined map. The file is untrusted: how far may a read go?
 
 ## Evidence
 

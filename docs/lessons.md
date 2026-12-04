@@ -59,3 +59,10 @@ To see a test fail against broken code, a line of `src/imgHeader.ts` was changed
 with `git checkout`. The fix itself wasn't committed yet, so the checkout reverted it too; a copy
 taken beforehand saved it. **Do instead:** commit the fix before a mutation check, or undo the
 mutation with the opposite edit, never with `git checkout`.
+
+## 2026-12-04 — A claim about mkgmap's directory order was guessed (read-long-directories)
+
+ADR 0017 said mkgmap writes a joined map's `MAKEGMAP` MPS entry last. A two-tile join with mkgmap puts
+it first; the app's conformance review caught it. The fix was right for another reason (a map needs its
+whole directory read). **Do instead:** check claims about another tool's output against that tool before
+they go into a proposal or ADR, and say when one is assumed.
