@@ -52,3 +52,10 @@ The change was started on the assumption that the number of reads, not the bytes
 reading slow. The owner stopped it to ask how we knew. A five-minute timing run on the watch proved
 it, and a wrong guess would have made the change useless. **Do instead:** before building a
 speed-up, measure where the time goes on the real device, and say when a cause is assumed.
+
+## 2026-12-02 — A mutation check undone with `git checkout` took the uncommitted fix with it (read-long-directories)
+
+To see a test fail against broken code, a line of `src/imgHeader.ts` was changed and then put back
+with `git checkout`. The fix itself wasn't committed yet, so the checkout reverted it too; a copy
+taken beforehand saved it. **Do instead:** commit the fix before a mutation check, or undo the
+mutation with the opposite edit, never with `git checkout`.

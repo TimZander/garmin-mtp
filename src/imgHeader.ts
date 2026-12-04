@@ -4,10 +4,19 @@
 // maps built by mkgmap (test/fixtures) and a Garmin map's header.
 //
 // Everything is read through `readAt` (GetPartialObject on the watch, a slice in tests) within
-// a fixed budget, so a multi-gigabyte Garmin map costs at most HEADER_READ_BUDGET bytes. Any
-// surprise gives { unknown: reason }, never an exception: a failed check must not stop a send.
+// a fixed budget, so a multi-gigabyte Garmin map costs at most HEADER_READ_BUDGET bytes, plus a
+// long directory's allowance of at most DIRECTORY_READ_LIMIT. Any surprise gives
+// { unknown: reason }, never an exception: a failed check must not stop a send.
 
 export const HEADER_READ_BUDGET = 64 * 1024
+
+// The most directory, after the IMG's own entry, read from an allowance apart from the budget: a
+// map joined from many tiles has about a dozen entries per tile, so its directory outruns the
+// budget. 2,048 entries; a larger declared directory gets no allowance.
+export const DIRECTORY_READ_LIMIT = 1024 * 1024
+
+// The longest directory read asked for: the largest read measured whole on a watch.
+const DIRECTORY_READ_LENGTH = 64 * 1024
 
 export type ReadAt = (offset: number, length: number) => Promise<Uint8Array>
 
@@ -31,9 +40,11 @@ function text(b: Uint8Array, from: number, length: number): string {
   return String.fromCharCode(...b.subarray(from, from + length))
 }
 
-// Reads at offsets within a budget: a read that would pass it is not made (BudgetSpent).
+// Reads at offsets within a budget: a read that would pass it is not made (BudgetSpent). A long
+// directory's reads come from a separate allowance instead, which no other read can use.
 class Budgeted {
   spent = 0
+  allowance = 0
   constructor(
     private readonly readAt: ReadAt,
     readonly budget: number,
@@ -55,27 +66,45 @@ class Budgeted {
     this.spent += length
     return this.readAt(offset, length)
   }
+
+  // As readUpTo, from the allowance.
+  async readAllowed(offset: number, length: number): Promise<Uint8Array> {
+    if (length > this.allowance) throw new BudgetSpent()
+    this.allowance -= length
+    return this.readAt(offset, length)
+  }
 }
 
 // The directory's entries in order, until one doesn't start with 1 (the walk's end). When the
-// first entry is the IMG's own (blank name, a size past the directory start, in whole entries), the entries after it up to one past that size are asked for in one read, cut to whole
-// entries within the budget, keeping `reserve()` bytes free. The own entry only sizes reads: the
-// walk still ends at the first entry that doesn't start with 1, one entry per read past it.
+// first entry is the IMG's own (blank name, a size past the directory start, in whole entries), the
+// entries after it up to one past that size are asked for in reads of at most 64 KiB. When those
+// bytes are at most DIRECTORY_READ_LIMIT they come from an allowance of that size; otherwise from
+// the budget, cut to whole entries, keeping `reserve()` bytes free. The own entry only sizes reads:
+// the walk still ends at the first entry that doesn't start with 1, one entry per read past it.
 async function* directoryEntries(io: Budgeted, start: number, reserve: () => number): AsyncGenerator<Uint8Array> {
   const first = await io.read(start, ENTRY_SIZE)
   if (first[0] !== 1) return
   const size = u32(first, 0x0c)
   const own = text(first, 1, 11) === ' '.repeat(11) && size > start && size % ENTRY_SIZE === 0
   const until = own ? size + ENTRY_SIZE : 0
+  const declared = until - (start + ENTRY_SIZE)
+  if (own && declared <= DIRECTORY_READ_LIMIT) io.allowance = declared
   yield first
   let chunk = new Uint8Array(0)
   let chunkAt = 0
   for (let offset = start + ENTRY_SIZE; ; offset += ENTRY_SIZE) {
     if (offset + ENTRY_SIZE > chunkAt + chunk.length) {
-      const room = Math.floor((io.left - reserve()) / ENTRY_SIZE) * ENTRY_SIZE
-      const length = Math.max(ENTRY_SIZE, Math.min(until - offset, room))
-      // A bulk read that comes back short gives the entries it holds before the short read fails.
-      chunk = length > ENTRY_SIZE ? await io.readUpTo(offset, length) : await io.read(offset, length)
+      let length: number
+      if (offset < until && io.allowance > 0) {
+        // Within the declared directory, from the allowance (which covers it exactly).
+        length = Math.min(until - offset, io.allowance, DIRECTORY_READ_LENGTH)
+        chunk = await io.readAllowed(offset, length)
+      } else {
+        const room = Math.floor((io.left - reserve()) / ENTRY_SIZE) * ENTRY_SIZE
+        length = Math.max(ENTRY_SIZE, Math.min(until - offset, room, DIRECTORY_READ_LENGTH))
+        // A bulk read that comes back short gives the entries it holds before the short read fails.
+        chunk = length > ENTRY_SIZE ? await io.readUpTo(offset, length) : await io.read(offset, length)
+      }
       chunkAt = offset
       if (chunk.length < ENTRY_SIZE) throw new Error(`short read at ${offset} (${chunk.length} of ${length} bytes)`)
     }
