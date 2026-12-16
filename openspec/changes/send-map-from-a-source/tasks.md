@@ -15,6 +15,6 @@
 ## 3. Review and records
 
 - [x] 3.1 Spec review, 1 round (no blocker; I1, I2, A1, C1, C2 fixed through the spec)
-- [ ] 3.2 Conformance review
-- [ ] 3.3 ADRs and lessons
+- [x] 3.2 Conformance review, 1 round (M1, M2, S1 fixed; the new size tests seen to fail under their mutations)
+- [x] 3.3 ADRs 0019–0021 and a lesson
 - [ ] 3.4 Update the lock once `webusb-mtp` 0.2.0 is on npm

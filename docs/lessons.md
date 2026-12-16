@@ -2,6 +2,15 @@
 
 What surprised us or went wrong, and what to do differently. Newest first.
 
+## 2026-12-16 — A spec check's failure was committed through a `;` (send-map-from-a-source)
+
+`check-specs.sh --worktree > file; echo EXIT $? && git commit …` committed a delta that failed
+strict validation (a requirement over 500 characters): the `;` let the commit run whatever the
+check said. It was seen at once and amended before anything was pushed. This is the 2026-11-09
+lesson again with a different separator. **Do instead:** make the commit depend on the check
+itself (`check-specs.sh --worktree >file && git commit …`), and when adding to a long requirement,
+measure its text before committing.
+
 ## 2026-11-10 — `npm view <pkg>@latest` showed `0.0.0-stage` for minutes after a publish (0.1.1)
 
 Right after the 0.1.1 release published, `npm view garmin-mtp@latest version` answered

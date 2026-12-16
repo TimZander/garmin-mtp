@@ -24,3 +24,6 @@ one. A superseded record stays, with its status set to `superseded by NNNN`.
 | [0016](0016-update-sdd-to-0-4-4.md) | Update sdd from 0.3.4 to 0.4.4 | accepted |
 | [0017](0017-long-directory-read-from-an-allowance.md) | A long map directory is read whole, from a 1 MiB allowance apart from the budget | accepted |
 | [0018](0018-how-read-long-directories-was-run.md) | How read-long-directories was run | accepted |
+| [0019](0019-send-map-from-a-byte-source.md) | `sendMap` sends from a byte array, a Blob or a reader | accepted |
+| [0020](0020-invalid-size-refused-up-front.md) | A size no data phase can carry is refused up front, as `invalid-size` | proposed |
+| [0021](0021-how-send-map-from-a-source-was-run.md) | How send-map-from-a-source was run, before its dependency was published | accepted |
