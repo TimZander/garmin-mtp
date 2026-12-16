@@ -647,6 +647,28 @@ describe('sendMap from a Blob or reader', () => {
     expect(s.fake.opened).toBe(false)
   })
 
+  it('refuses a fractional size before sending anything', async () => {
+    const { fake, conn } = await connected()
+    const before = fake.sentOperations.length
+    const err = await fail(sendMap(conn, 'x.img', { size: 1.5, read: async (_o, l) => new Uint8Array(l) }, () => {}))
+    expect(err.kind).toBe('invalid-size')
+    expect(fake.sentOperations.length).toBe(before)
+  })
+
+  it('logs a refused size with the limit', async () => {
+    const { conn, log } = await connected()
+    await fail(sendMap(conn, 'x.img', { size: 4_294_967_284, read: async (_o, l) => new Uint8Array(l) }, () => {}))
+    expect(log.errors.join('\n')).toMatch(/4,294,967,284[\s\S]*4,294,967,283/)
+  })
+
+  it('announces the largest size a data phase can carry', async () => {
+    // The watch refuses the announcement, so nothing is streamed.
+    const { fake, conn } = await connected({ failWith: (op) => (op === 0x100c ? 0x200c : undefined) })
+    const err = await fail(sendMap(conn, 'x.img', { size: 4_294_967_283, read: async (_o, l) => new Uint8Array(l) }, () => {}))
+    expect(err.kind).toBe('response')
+    expect(fake.sentOperations).toContain(0x100c)
+  })
+
   for (const size of [4_294_967_284, -1]) {
     it(`refuses a size of ${size} before sending anything, and keeps the connection`, async () => {
       const { fake, conn, text } = await connected()
