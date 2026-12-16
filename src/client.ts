@@ -198,15 +198,15 @@ export async function connectWatch(device: USBDevice, log: WatchLog, options: Co
       else log.error(line)
     },
     onNote: (text) => log.info(text),
-    onDataOut: (code, payload) => {
+    onDataOut: (code, data) => {
       if (code !== OperationCode.SendObjectInfo) return
-      log.info(`File information sent with SendObjectInfo (${payload.length} bytes):`)
-      hexLines(payload).forEach((l) => (log.data ? log.data(l) : log.info(l)))
+      log.info(`File information sent with SendObjectInfo (${data.size} bytes):`)
+      // SendObjectInfo's payload is always bytes in memory; a file's may be a Blob or reader.
+      if (data.bytes) hexLines(data.bytes).forEach((l) => (log.data ? log.data(l) : log.info(l)))
     },
-    onDataWritten: (code, payload, size) => {
-      if (code === OperationCode.SendObjectInfo) log.info(`The watch accepted the file information (${payload.length} bytes)`)
-      // For a Blob or reader the payload is empty: webusb-mtp passes the size separately.
-      if (code === OperationCode.SendObject) log.info(`The watch accepted all ${count(size)} bytes of the file`)
+    onDataWritten: (code, data) => {
+      if (code === OperationCode.SendObjectInfo) log.info(`The watch accepted the file information (${data.size} bytes)`)
+      if (code === OperationCode.SendObject) log.info(`The watch accepted all ${count(data.size)} bytes of the file`)
     },
   })
   const release = async () => {

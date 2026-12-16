@@ -1,8 +1,7 @@
 ## Context
 
 `webusb-mtp` 0.2.0 adds `ByteSource = Uint8Array | Blob | ByteReader` to `sendObject`, reads it one
-chunk at a time, and gives `onDataWritten` the payload's size as a third argument (with an empty
-payload for a `Blob` or reader).
+chunk at a time, and changes the data-phase callbacks to `(code, data: DataPhaseReport)` (breaking).
 
 ## Decisions
 
@@ -14,8 +13,10 @@ payload for a `Blob` or reader).
    reader's `size` must not change during a send (the README says so; spec review C1).
 3. **The source is told apart by shape**, as in `webusb-mtp` (a `Uint8Array` tag, else `size`), so
    an array from another realm works.
-4. **The log uses the reported size.** "The watch accepted all N bytes" takes N from
-   `onDataWritten`'s `size`, since its payload is empty for a streamed send.
+4. **The log uses the reported size.** `webusb-mtp` 0.2.0's data-phase callbacks get
+   `(code, data: DataPhaseReport)`: `data.size` always, `data.bytes` only for a byte-array payload
+   (its ADR 0019, a breaking change the owner accepted). "The watch accepted all N bytes" takes N
+   from `data.size`; the SendObjectInfo hex dump uses `data.bytes`. The log lines are unchanged.
 5. **An impossible size is refused up front, with a new kind `invalid-size`.** Left alone, a size
    that no data phase can state would be announced (ObjectInfo's u32 wraps -1 to 0xFFFFFFFF), then
    refused by `sendObject`, which `sendMap` reports as `broken` and closes the device, possibly
@@ -35,10 +36,10 @@ payload for a `Blob` or reader).
 
 ## Open questions
 
-1. **Version.** *Assumption:* 0.3.0 (additive), released by the owner after `webusb-mtp` 0.2.0.
-2. **A new error kind.** `invalid-size` widens `WatchErrorKind`; a caller with an exhaustive
-   `switch` over it gets a type error. *Assumption:* acceptable in a minor version before 1.0, as
-   `name-too-long` was; the alternative is reporting it as `mismatch`, which means something else.
+1. **Version.** *Assumption:* 0.3.0, released by the owner after `webusb-mtp` 0.2.0. `garmin-mtp`'s
+   own API stays additive: the callback change is internal to `connectWatch`.
+2. **A new error kind.** `invalid-size` widens `WatchErrorKind`. *Answered by the owner
+   (2026-12-16): accepted* (ADR 0020).
 
 ## Risks
 

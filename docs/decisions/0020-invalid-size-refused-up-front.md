@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-16
-decision-makers: Claude (lane); the owner decides the kind (change send-map-from-a-source, open question 2)
+decision-makers: the owner (accepted 2026-12-16); Claude (lane) proposed it
 ---
 # A size no data phase can carry is refused up front, as `invalid-size`
 
@@ -29,5 +29,5 @@ and the limit.
 ### Consequences
 
 - Good, because a caller's mistake doesn't cost the connection or leave a file.
-- Bad, because `WatchErrorKind` widens: a caller with an exhaustive `switch` gets a type error, which
-  is accepted for a minor version before 1.0 (open question 2 of the change).
+- Bad, because `WatchErrorKind` widens: a caller with an exhaustive `switch` gets a type error. The
+  owner accepted this on 2026-12-16 (open question 2 of the change).
