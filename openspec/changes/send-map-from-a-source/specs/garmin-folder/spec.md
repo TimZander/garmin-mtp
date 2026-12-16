@@ -35,6 +35,10 @@ broke, SHALL be marked as possibly leaving a partial file.
 - **WHEN** sending fails with kind `name-too-long`
 - **THEN** the error is not marked as leaving a partial file
 
+#### Scenario: Size refused before the announcement
+- **WHEN** sending fails with kind `invalid-size`
+- **THEN** the error is not marked as leaving a partial file
+
 #### Scenario: Announcement refused
 - **WHEN** SendObjectInfo is answered `0x200C` after the watch accepted its file information
 - **THEN** sending fails with kind `response`, not marked as leaving a partial file, and the session isn't broken
@@ -46,6 +50,14 @@ broke, SHALL be marked as possibly leaving a partial file.
 #### Scenario: The source fails
 - **WHEN** a reader's read rejects during SendObject
 - **THEN** sending fails with kind `broken`, marked as possibly leaving a partial file, and the device is closed
+
+#### Scenario: A Blob becomes unreadable
+- **WHEN** a `Blob`'s chunk read rejects during SendObject (the file behind it changed or was removed)
+- **THEN** sending fails with kind `broken`, marked as possibly leaving a partial file, and the device is closed
+
+#### Scenario: The source stalls
+- **WHEN** a reader's read doesn't resolve during SendObject for longer than the connection's operation timeout
+- **THEN** sending fails with kind `timeout`, marked as possibly leaving a partial file, and the device is closed
 
 #### Scenario: Send stalls
 - **WHEN** the watch stops taking data partway through SendObject for longer than the timeout
@@ -77,3 +89,59 @@ and the device's status and the cancel after a write gets no answer).
 #### Scenario: A refused name's diagnostics
 - **WHEN** a file named with 255 UTF-16 units is sent
 - **THEN** the log has an error line giving 255 and 254
+
+### Requirement: Failures are errors with a kind
+Every failure SHALL be an error with one of the kinds `garmin-mode`, `no-interface`, `setup`,
+`setup-timeout`, `no-session`, `no-garmin-folder`, `response`, `broken`, `timeout`, `mismatch`,
+`name-too-long` or `invalid-size`. Errors of kind `response`, `broken` and `timeout` SHALL give the code of the
+operation being run (OpenSession for the whole reopen), and a `response` the response code. A
+failure while connecting SHALL release whatever was opened.
+
+#### Scenario: Operation times out while connecting
+- **WHEN** the watch doesn't answer GetStorageIDs within the timeout
+- **THEN** connecting fails with kind `timeout`, a message naming GetStorageIDs, and the device is closed
+
+#### Scenario: Times out during the reopen
+- **WHEN** the first OpenSession is answered `0x201E` and the watch doesn't answer the second within the timeout
+- **THEN** connecting fails with kind `timeout`, operation `0x1002`, and the device is closed
+
+#### Scenario: Refused while connecting
+- **WHEN** GetStorageIDs is answered `0x2002`
+- **THEN** connecting fails with kind `response`, operation `0x1004`, response code `0x2002`, and the device is closed
+
+### Requirement: What a failure leaves of the connection
+After connecting, a `response` SHALL leave the connection usable, except a write the watch
+answered before taking its data, which closes the device. `broken` and `timeout` SHALL mean the
+device was closed. A `mismatch`, a `name-too-long` or an `invalid-size` SHALL leave the connection
+usable.
+
+#### Scenario: Refused delete
+- **WHEN** DeleteObject is answered `0x200D`
+- **THEN** the error has kind `response`, operation `0x100B`, response code `0x200D`, and the session isn't broken
+
+#### Scenario: Watch answers before taking the data
+- **WHEN** the watch answers SendObjectInfo with `0x2002` before accepting its file information
+- **THEN** sending fails with kind `response`, response code `0x2002`, and the device is closed
+
+#### Scenario: Name refused, connection kept
+- **WHEN** sending fails with kind `name-too-long`
+- **THEN** the session isn't broken, and the free space can still be read
+
+#### Scenario: Size refused, connection kept
+- **WHEN** sending fails with kind `invalid-size`
+- **THEN** the session isn't broken, and the free space can still be read
+
+## ADDED Requirements
+
+### Requirement: A size MTP can't state is refused before sending
+Sending SHALL refuse a file whose size isn't a whole number from 0 to 4,294,967,283 (the most one
+MTP data phase carries) with kind `invalid-size` and a message giving the size, before any
+operation is sent, any progress is reported or the file is logged as announced.
+
+#### Scenario: A reader too large
+- **WHEN** a reader of size 4,294,967,284 is sent
+- **THEN** sending fails with kind `invalid-size` and a message containing 4,294,967,284, no operation is sent, no progress is reported, and the device stays open
+
+#### Scenario: A reader with a negative size
+- **WHEN** a reader of size -1 is sent
+- **THEN** sending fails with kind `invalid-size`

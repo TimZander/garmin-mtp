@@ -14,7 +14,11 @@ a reader, one 64 KiB chunk at a time (`webusb-mtp` issue #10).
   file, like a USB transfer that throws.
 - The "accepted all N bytes" log line takes N from the size `webusb-mtp` reports, so it is right
   for every source.
-- Depends on `webusb-mtp` `^0.2.0`. `Uint8Array` callers change nothing. Version 0.3.0.
+- A size no MTP data phase can state (negative, fractional, over 4,294,967,283) is refused before
+  anything is sent, with a new error kind `invalid-size`, leaving the connection usable.
+- Depends on `webusb-mtp` `^0.2.0`. `Uint8Array` callers' code keeps compiling and working, with one
+  new rule from `webusb-mtp` 0.2.0: the array is no longer copied, so it must stay unchanged until
+  the send resolves. Version 0.3.0.
 
 ## Capabilities
 

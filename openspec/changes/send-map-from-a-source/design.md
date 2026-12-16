@@ -10,21 +10,36 @@ payload for a `Blob` or reader).
    imported from `webusb-mtp`, not redefined, so both libraries take the same sources.
 2. **The size comes from the source once.** `objectCompressedSize` is the byte array's length or
    the `Blob`'s or reader's `size`, read once before the announcement; the read-back check and its
-   message use that same number.
+   message use that same number. `webusb-mtp` reads `size` again for the data phase's header, so a
+   reader's `size` must not change during a send (the README says so; spec review C1).
 3. **The source is told apart by shape**, as in `webusb-mtp` (a `Uint8Array` tag, else `size`), so
    an array from another realm works.
 4. **The log uses the reported size.** "The watch accepted all N bytes" takes N from
    `onDataWritten`'s `size`, since its payload is empty for a streamed send.
-5. **A failing source is `broken`.** `webusb-mtp` breaks the session and closes the device on a
+5. **An impossible size is refused up front, with a new kind `invalid-size`.** Left alone, a size
+   that no data phase can state would be announced (ObjectInfo's u32 wraps -1 to 0xFFFFFFFF), then
+   refused by `sendObject`, which `sendMap` reports as `broken` and closes the device, possibly
+   leaving an empty file. Refusing it before the announcement, like `name-too-long` (ADR 0012),
+   sends nothing and keeps the connection (spec review I1). Open question 2.
+6. **A stalled source is a `timeout`.** `webusb-mtp` counts read time as send time: a read that
+   doesn't resolve within the connection's operation timeout (not the write timeout) times out the
+   SendObject, closes the device after its diagnosis, and `sendMap` reports `timeout` with
+   `partialFile` (spec review I2). The diagnosis notes the watch's status, though the cause was the
+   source.
+7. **A byte array must stay unchanged until the send resolves.** `webusb-mtp` 0.2.0 no longer
+   copies it, and the read-back check compares only name and size, so changed bytes would go
+   unnoticed; the README says so (spec review A1).
+8. **A failing source is `broken`.** `webusb-mtp` breaks the session and closes the device on a
    source error; `sendMap` already maps any non-response, non-timeout failure after the
    announcement to `broken` with `partialFile`, so nothing new is needed but a test.
 
 ## Open questions
 
 1. **Version.** *Assumption:* 0.3.0 (additive), released by the owner after `webusb-mtp` 0.2.0.
+2. **A new error kind.** `invalid-size` widens `WatchErrorKind`; a caller with an exhaustive
+   `switch` over it gets a type error. *Assumption:* acceptable in a minor version before 1.0, as
+   `name-too-long` was; the alternative is reporting it as `mismatch`, which means something else.
 
 ## Risks
 
 - CI can't pass until `webusb-mtp` 0.2.0 is published: the lock needs its registry entry.
-- A source larger than an MTP size field (4 GiB) isn't refused by `sendMap` before announcing; it
-  fails at SendObject as before for any oversized file. Out of scope: maps are far smaller.
