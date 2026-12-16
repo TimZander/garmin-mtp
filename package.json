@@ -1,6 +1,6 @@
 {
   "name": "garmin-mtp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Garmin watches over WebUSB: find the GARMIN folder, send and verify map files, read IMG headers. Built on webusb-mtp.",
   "license": "MIT",
   "author": "Tim Zander",
@@ -36,7 +36,7 @@
   },
   "dependencies": {
     "@types/w3c-web-usb": "^1.0.14",
-    "webusb-mtp": "^0.1.0"
+    "webusb-mtp": "^0.2.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

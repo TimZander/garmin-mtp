@@ -16,6 +16,7 @@ import {
   type WatchFile,
 } from '../src/index.js'
 import { createFakeMtpDevice, mtpConfiguration, type FakeDeviceOptions, type FakeObject } from './fakeMtpDevice.js'
+import type { ByteReader } from 'webusb-mtp'
 import { FAMILY_4242, FIXTURE_MARKER, MARKED_4243 } from './imgFixture.js'
 import { TestLog } from './testLog.js'
 
@@ -567,4 +568,124 @@ describe('mapOrigin', () => {
     expect(mapOrigin(info(), d, [d, file('d1234567a.GMA')])).toBe('protected')
     expect(mapOrigin(info(), d, [d, file('D1234567A.gma', true)])).toBe('mkgmap')
   })
+})
+
+// Spec: garmin-folder › "A file is sent into GARMIN and verified" (from a Blob, from a reader), "A
+// failed send says whether a partial file may be left" (the source fails, a Blob becomes
+// unreadable, the source stalls, size refused), "A size MTP can't state is refused before
+// sending", "What a failure leaves of the connection" and "Connecting and sending log their steps"
+// (a Blob send's diagnostics).
+describe('sendMap from a Blob or reader', () => {
+  const map = (n: number) => new Uint8Array(n).map((_, i) => (i * 7) % 256)
+  const readerOf = (bytes: Uint8Array): ByteReader => ({
+    size: bytes.length,
+    read: async (offset, length) => bytes.slice(offset, offset + length),
+  })
+  // Reads chunks normally until the `nth` read, which `onNth` answers instead.
+  const failingReader = (size: number, nth: number, onNth: () => Promise<Uint8Array>): ByteReader => {
+    let calls = 0
+    return { size, read: (_o, length) => (++calls === nth ? onNth() : Promise.resolve(new Uint8Array(length))) }
+  }
+
+  it('sends a Blob, announcing its size, and verifies it', async () => {
+    const { fake, conn } = await connected()
+    const progress: number[] = []
+    const result = await sendMap(conn, 'trail.img', new Blob([map(150_000)]), (f) => progress.push(f))
+    expect(fake.objectInfos.slice(-1)[0]).toMatchObject({ filename: 'trail.img', objectCompressedSize: 150_000 })
+    expect(fake.objects.find((o) => o.handle === result.handle)!.data).toEqual(map(150_000))
+    expect(progress.slice(-1)[0]).toBe(1)
+    expect(result).toMatchObject({ name: 'trail.img', size: 150_000 })
+  })
+
+  it('sends from a reader, announcing its size, and verifies it', async () => {
+    const { fake, conn } = await connected()
+    const result = await sendMap(conn, 'trail.img', readerOf(map(150_000)), () => {})
+    expect(fake.objectInfos.slice(-1)[0]).toMatchObject({ objectCompressedSize: 150_000 })
+    expect(fake.objects.find((o) => o.handle === result.handle)!.data).toEqual(map(150_000))
+    expect(result).toMatchObject({ name: 'trail.img', size: 150_000 })
+  })
+
+  it("logs the real size accepted for a Blob", async () => {
+    const { conn, text } = await connected()
+    await sendMap(conn, 'a.img', new Blob([map(10)]), () => {})
+    expect(text()).toMatch(/accepted all 10 bytes/)
+  })
+
+  it('reports a reader that fails mid-send as broken, with a possible partial file', async () => {
+    const { fake, conn } = await connected()
+    const err = await fail(sendMap(conn, 'new.img', failingReader(200_000, 2, () => Promise.reject(new Error('disk gone'))), () => {}))
+    expect(err.kind).toBe('broken')
+    expect(err.partialFile).toBe(true)
+    expect(fake.opened).toBe(false)
+  })
+
+  it('reports a Blob that becomes unreadable mid-send as broken, with a possible partial file', async () => {
+    const { fake, conn } = await connected()
+    const real = new Blob([map(200_000)])
+    let slices = 0
+    const unreadable = {
+      size: real.size,
+      type: '',
+      slice: (a: number, b: number) => {
+        const part = real.slice(a, b)
+        if (++slices < 2) return part
+        return { arrayBuffer: () => Promise.reject(new DOMException('The file changed', 'NotReadableError')) }
+      },
+    } as unknown as Blob
+    const err = await fail(sendMap(conn, 'new.img', unreadable, () => {}))
+    expect(err.kind).toBe('broken')
+    expect(err.partialFile).toBe(true)
+    expect(fake.opened).toBe(false)
+  })
+
+  it('reports a reader that stalls as a timeout, with a possible partial file', async () => {
+    const s = setup({})
+    const conn = await connectWatch(s.fake.device, s.log, { timeoutMs: 30, writeTimeoutMs: 5_000 })
+    const err = await fail(sendMap(conn, 'big.img', failingReader(200_000, 2, () => new Promise(() => {})), () => {}))
+    expect(err.kind).toBe('timeout')
+    expect(err.partialFile).toBe(true)
+    expect(s.fake.opened).toBe(false)
+  })
+
+  it('refuses a fractional size before sending anything', async () => {
+    const { fake, conn } = await connected()
+    const before = fake.sentOperations.length
+    const err = await fail(sendMap(conn, 'x.img', { size: 1.5, read: async (_o, l) => new Uint8Array(l) }, () => {}))
+    expect(err.kind).toBe('invalid-size')
+    expect(fake.sentOperations.length).toBe(before)
+  })
+
+  it('logs a refused size with the limit', async () => {
+    const { conn, log } = await connected()
+    await fail(sendMap(conn, 'x.img', { size: 4_294_967_284, read: async (_o, l) => new Uint8Array(l) }, () => {}))
+    expect(log.errors.join('\n')).toMatch(/4,294,967,284[\s\S]*4,294,967,283/)
+  })
+
+  it('announces the largest size a data phase can carry', async () => {
+    // The watch refuses the announcement, so nothing is streamed.
+    const { fake, conn } = await connected({ failWith: (op) => (op === 0x100c ? 0x200c : undefined) })
+    const err = await fail(sendMap(conn, 'x.img', { size: 4_294_967_283, read: async (_o, l) => new Uint8Array(l) }, () => {}))
+    expect(err.kind).toBe('response')
+    expect(fake.sentOperations).toContain(0x100c)
+  })
+
+  for (const size of [4_294_967_284, -1]) {
+    it(`refuses a size of ${size} before sending anything, and keeps the connection`, async () => {
+      const { fake, conn, text } = await connected()
+      const before = fake.sentOperations.length
+      const progress: number[] = []
+      const reader: ByteReader = { size, read: async (_o, l) => new Uint8Array(l) }
+      const err = await fail(sendMap(conn, 'x.img', reader, (f) => progress.push(f)))
+      expect(err).toBeInstanceOf(WatchError)
+      expect(err.kind).toBe('invalid-size')
+      expect(err.message).toContain(size.toLocaleString('en-US'))
+      expect(err.partialFile).toBe(false)
+      expect(fake.sentOperations.length).toBe(before)
+      expect(progress).toEqual([])
+      expect(text()).not.toMatch(/Announcing x\.img/)
+      expect(conn.session.broken).toBe(false)
+      expect(fake.opened).toBe(true)
+      expect(await readFreeSpace(conn)).toBeGreaterThan(0)
+    })
+  }
 })
