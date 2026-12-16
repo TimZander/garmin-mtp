@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "pins": {
+    "garmin-folder": {
+      "A file is sent into GARMIN and verified": "0ae0994ac90a08263f4700cb8302f6b731f4b6b6e8254569ee258720c2083df9",
+      "A failed send says whether a partial file may be left": "563e9288eb970a01000adaed2d6de1db4e1677299cd4b0528ca7f9529bf23c12",
+      "Connecting and sending log their steps": "2928154002c9878e6db72d66fae72ca673b38a15650bac97ef8d09d5d74c4b1e"
+    }
+  }
+}
