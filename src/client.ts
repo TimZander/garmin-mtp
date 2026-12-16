@@ -21,6 +21,7 @@ import {
   findMtpInterface,
   formatCode,
   operationName,
+  type ByteSource,
   type ObjectInfo,
   type SetupStep,
 } from 'webusb-mtp'
@@ -62,6 +63,7 @@ export type WatchErrorKind =
   | 'timeout' // an operation got no answer (or a send stalled); the device was closed
   | 'mismatch' // the file read back doesn't match what was sent
   | 'name-too-long' // the name is longer than an MTP string holds; nothing was sent
+  | 'invalid-size' // the file's size isn't one an MTP data phase can carry; nothing was sent
 
 export class WatchError extends Error {
   constructor(
@@ -201,9 +203,10 @@ export async function connectWatch(device: USBDevice, log: WatchLog, options: Co
       log.info(`File information sent with SendObjectInfo (${payload.length} bytes):`)
       hexLines(payload).forEach((l) => (log.data ? log.data(l) : log.info(l)))
     },
-    onDataWritten: (code, payload) => {
+    onDataWritten: (code, payload, size) => {
       if (code === OperationCode.SendObjectInfo) log.info(`The watch accepted the file information (${payload.length} bytes)`)
-      if (code === OperationCode.SendObject) log.info(`The watch accepted all ${count(payload.length)} bytes of the file`)
+      // For a Blob or reader the payload is empty: webusb-mtp passes the size separately.
+      if (code === OperationCode.SendObject) log.info(`The watch accepted all ${count(size)} bytes of the file`)
     },
   })
   const release = async () => {
@@ -289,14 +292,19 @@ export interface SentFile {
   size: number
 }
 
-// Send `bytes` as `fileName` into the GARMIN folder, then read it back and check its name and
-// size. onProgress gets 0..1. Never deletes: a same-name file is the caller's to remove first.
-// A name longer than an MTP string holds (counted in UTF-16 units) is refused before anything is
-// sent, and leaves the connection usable.
+// The most one MTP data phase carries: its u32 container length also counts the 12-byte header.
+const MAX_FILE_SIZE = 0xffffffff - 12
+
+// Send `source` (bytes, a Blob, or a reader read one chunk at a time) as `fileName` into the
+// GARMIN folder, then read it back and check its name and size. onProgress gets 0..1. Never
+// deletes: a same-name file is the caller's to remove first. A name longer than an MTP string
+// holds (counted in UTF-16 units), or a size no data phase can carry, is refused before anything
+// is sent, and leaves the connection usable. A byte array isn't copied, and a reader's size is
+// read more than once: leave both unchanged until the send resolves.
 export async function sendMap(
   conn: WatchConnection,
   fileName: string,
-  bytes: Uint8Array,
+  source: ByteSource,
   onProgress: (fraction: number) => void,
   now: Date = new Date(),
 ): Promise<SentFile> {
@@ -308,13 +316,20 @@ export async function sendMap(
     log.error(message)
     throw new WatchError('name-too-long', message)
   }
+  // Told apart by shape, as webusb-mtp does, so an array from another realm works.
+  const size = Object.prototype.toString.call(source) === '[object Uint8Array]' ? (source as Uint8Array).length : (source as { size: number }).size
+  if (!Number.isInteger(size) || size < 0 || size > MAX_FILE_SIZE) {
+    const message = `The file's size, ${count(size)} bytes, isn't one MTP can send (0 to ${count(MAX_FILE_SIZE)}), so nothing was sent.`
+    log.error(message)
+    throw new WatchError('invalid-size', message)
+  }
   let handle: number
   log.info(`Announcing ${fileName} to the watch (SendObjectInfo) and waiting for its answer`)
   try {
     ;({ handle } = await session.sendObjectInfo(conn.storageId, conn.garmin.handle, {
       storageId: conn.storageId,
       objectFormat: ObjectFormat.Undefined,
-      objectCompressedSize: bytes.length,
+      objectCompressedSize: size,
       parentObject: conn.garmin.handle,
       associationType: 0,
       filename: fileName,
@@ -328,7 +343,7 @@ export async function sendMap(
   }
   // From here on, a failure may leave a partial file in GARMIN.
   try {
-    await session.sendObject(bytes, (sent, total) => onProgress(sent / total))
+    await session.sendObject(source, (sent, total) => onProgress(sent / total))
   } catch (e) {
     return fail(conn, e, OperationCode.SendObject, true)
   }
@@ -339,10 +354,10 @@ export async function sendMap(
     return fail(conn, e, OperationCode.GetObjectInfo, true)
   }
   log.info(`Read back: ${info.filename}, ${count(info.objectCompressedSize)} bytes`)
-  if (info.filename !== fileName || info.objectCompressedSize !== bytes.length) {
+  if (info.filename !== fileName || info.objectCompressedSize !== size) {
     throw new WatchError(
       'mismatch',
-      `The file on the watch doesn't match what was sent: sent ${fileName}, ${count(bytes.length)} bytes; ` +
+      `The file on the watch doesn't match what was sent: sent ${fileName}, ${count(size)} bytes; ` +
         `the watch reports ${info.filename}, ${count(info.objectCompressedSize)} bytes.`,
       { partialFile: true },
     )

@@ -41,8 +41,9 @@ try {
     console.log(file.name, info.description, mapOrigin(info, file, conn.files))
   }
 
-  const bytes = new Uint8Array(await (await fetch('/my-map.img')).arrayBuffer())
-  await sendMap(conn, 'my-map.img', bytes, (fraction) => console.log(Math.round(fraction * 100), '%'))
+  // A Blob (or File) is read 64 KiB at a time, so a large map is never held whole in memory.
+  const map = await (await fetch('/my-map.img')).blob()
+  await sendMap(conn, 'my-map.img', map, (fraction) => console.log(Math.round(fraction * 100), '%'))
   await closeWatch(conn)
 } catch (e) {
   if (e instanceof WatchError) console.error(e.kind, e.message, e.partialFile ? '(a partial file may be left)' : '')
@@ -50,11 +51,18 @@ try {
 }
 ```
 
+`sendMap` takes the file as a `Uint8Array`, a `Blob`, or a reader `{ size, read(offset, length) }`
+whose `read` resolves to exactly `length` bytes (`ByteSource` and `ByteReader` from `webusb-mtp`).
+A byte array isn't copied, and a reader's `size` is read more than once: leave both unchanged until
+the send resolves. A source that fails to read fails the send as `broken`, one that stops answering
+as `timeout`, both possibly leaving a partial file.
+
 Every failure is a `WatchError` with a `kind`: `garmin-mode`, `no-interface`, `setup`,
-`setup-timeout`, `no-session`, `no-garmin-folder`, `response`, `broken`, `timeout`, `mismatch` or
-`name-too-long`. After connecting, `response` leaves the connection usable; `broken` and `timeout`
+`setup-timeout`, `no-session`, `no-garmin-folder`, `response`, `broken`, `timeout`, `mismatch`,
+`name-too-long` or `invalid-size`. After connecting, `response` leaves the connection usable; `broken` and `timeout`
 mean the device was closed. A name longer than MTP allows (254 UTF-16 units) is refused as
-`name-too-long` before anything is sent, and the connection stays usable. A failed send says whether it may have left a partial file (`partialFile`).
+`name-too-long` before anything is sent, and the connection stays usable; so is a size no MTP data
+phase can carry (negative, fractional, or over 4,294,967,283 bytes), as `invalid-size`. A failed send says whether it may have left a partial file (`partialFile`).
 
 `mapOrigin` says whether a map was made with mkgmap (and so may be deleted) or is protected. Pass a
 marker to tell your own maps apart: a map whose every map record has that area name is `marked`.
