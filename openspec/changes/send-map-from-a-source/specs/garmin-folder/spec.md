@@ -69,7 +69,7 @@ broke, SHALL be marked as possibly leaving a partial file.
 
 ### Requirement: Connecting and sending log their steps
 The log SHALL also get, as diagnostics: each USB setup step; why connecting failed; a refused
-name, with its length and the limit; the model, when GetDeviceInfo answers; the `GARMIN` folder,
+name's length or a refused size, with the limit; the model, when GetDeviceInfo answers; the `GARMIN` folder,
 with its object count and free space; each send's announcement; the file information sent, as hex;
 what the watch accepted; the name and size read back; and `webusb-mtp`'s notes (an early answer,
 and the device's status and the cancel after a write gets no answer).
@@ -81,6 +81,10 @@ and the device's status and the cancel after a write gets no answer).
 #### Scenario: A send's diagnostics
 - **WHEN** a 10-byte file `a.img` is sent
 - **THEN** the log has a line announcing `a.img`, a hex dump of the file information, a line that the watch accepted all 10 bytes, and `Read back: a.img, 10 bytes`
+
+#### Scenario: A refused size's diagnostics
+- **WHEN** a reader of size 4,294,967,284 is sent
+- **THEN** the log has an error line giving 4,294,967,284 and 4,294,967,283
 
 #### Scenario: A Blob send's diagnostics
 - **WHEN** a 10-byte `Blob` is sent as `a.img`
@@ -145,3 +149,11 @@ operation is sent, any progress is reported or the file is logged as announced.
 #### Scenario: A reader with a negative size
 - **WHEN** a reader of size -1 is sent
 - **THEN** sending fails with kind `invalid-size`
+
+#### Scenario: A reader with a fractional size
+- **WHEN** a reader of size 1.5 is sent
+- **THEN** sending fails with kind `invalid-size`, and no operation is sent
+
+#### Scenario: The largest size is announced
+- **WHEN** a reader of size 4,294,967,283 is sent
+- **THEN** SendObjectInfo is sent announcing 4,294,967,283 bytes
